@@ -1,0 +1,43 @@
+# Tomato Live — Order Dispatch & Live Tracking Backend
+
+Backend service for **Tomato Live**, built with **Node.js**, **Express**, **PostgreSQL (Drizzle ORM)**, and **Redis**.
+
+## Features Implemented
+- **M1 Auth & Roles**: JWT authentication (`customer`, `restaurant`, `rider`, `admin`), Zod request validation, consistent error format, rate limiting, and OpenAPI docs at `/docs`.
+- **M2 Order State Machine & Idempotency**: `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED` (plus `CANCELLED`), `Idempotency-Key` header enforcement on `POST /api/orders`.
+- **M3 Rider Locations**: High-frequency GPS pings (`POST /api/riders/:id/location`) stored in Redis GEO (`riders:geo`) with 60-second offline detection.
+- **M4 Async Dispatch Worker**: Queue-driven (`BLPOP` on `dispatch:queue`) nearest-rider matching, 30-second offer timeout & retry, and atomic PostgreSQL transactions preventing double assignment or capacity overflow.
+- **M5 Live Tracking & ETA**: Server-Sent Events (`GET /api/orders/:id/track`) streaming real-time status, rider coordinates, and Haversine ETA updates via Redis Pub/Sub.
+- **M6 Payment Webhook**: `POST /api/payments/webhook` with HMAC-SHA256 `X-Signature` verification, 5-minute replay protection, and idempotent event processing.
+- **M7 AI Support**: `POST /api/support/ask` grounded in real order data with delay reason classification (`PAYMENT_PENDING`, `KITCHEN_PREP_DELAY`, `DISPATCH_WAIT`, `TRANSIT_DELAY`, `ON_TIME`).
+- **Eval Hooks & Simulator**: `POST /api/eval/actors` (gated by `ENABLE_EVAL_HOOKS=true`) and `npm run simulate` (200 orders, 100 moving riders).
+
+## Setup
+
+1. **Start PostgreSQL and Redis**:
+   ```bash
+   docker compose up -d
+   ```
+
+2. **Configure environment**:
+   ```bash
+   cp .env.example .env
+   ```
+
+3. **Install dependencies & push schema**:
+   ```bash
+   npm install
+   npm run db:push
+   ```
+
+4. **Run the server**:
+   ```bash
+   npm run dev
+   ```
+   OpenAPI docs are available at `http://localhost:3000/docs`.
+
+5. **Run tests & simulator**:
+   ```bash
+   npm test
+   npm run simulate
+   ```

@@ -21,7 +21,7 @@ export function createApp() {
   app.use(
     rateLimit({
       windowMs: 60 * 1000,
-      max: 1000,
+      max: 10000,
       standardHeaders: true,
       legacyHeaders: false,
     })
