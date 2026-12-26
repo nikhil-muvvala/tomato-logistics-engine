@@ -45,7 +45,12 @@ export async function processDispatchJob(orderId) {
   const priorOffers = await db
     .select({ riderId: dispatchOffers.riderId })
     .from(dispatchOffers)
-    .where(eq(dispatchOffers.orderId, orderId));
+    .where(
+      and(
+        eq(dispatchOffers.orderId, orderId),
+        gt(dispatchOffers.expiresAt, new Date(Date.now() - 90_000))
+      )
+    );
   const excludedIds = new Set(priorOffers.map((o) => o.riderId));
 
   const nearby = await redis.georadius(
@@ -59,12 +64,6 @@ export async function processDispatchJob(orderId) {
 
   const candidateIds = nearby.filter((id) => !excludedIds.has(id));
   if (candidateIds.length === 0) {
-    // No rider available yet: retry after 3 seconds
-    setTimeout(() => {
-      if (running) {
-        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
-      }
-    }, 3000);
     return;
   }
 
@@ -75,11 +74,6 @@ export async function processDispatchJob(orderId) {
   const freshCandidateIds = candidateIds.filter((_, idx) => pingChecks[idx] === 1);
 
   if (freshCandidateIds.length === 0) {
-    setTimeout(() => {
-      if (running) {
-        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
-      }
-    }, 3000);
     return;
   }
 
@@ -98,11 +92,6 @@ export async function processDispatchJob(orderId) {
   const chosen = freshCandidateIds.map((id) => byId.get(id)).find(Boolean);
 
   if (!chosen) {
-    setTimeout(() => {
-      if (running) {
-        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
-      }
-    }, 3000);
     return;
   }
 
