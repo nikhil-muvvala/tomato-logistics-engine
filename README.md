@@ -44,3 +44,15 @@ Backend service for **Tomato Live**, built with **Node.js**, **Express**, **Post
    npm test
    npm run simulate
    ```
+
+## Feature Status
+- **M1 Auth & Roles**: Complete (JWT, Zod validation, consistent JSON errors, rate limiting, OpenAPI `/docs`)
+- **M2 Order State Machine & Idempotency**: Complete (`PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, `CANCELLED`, `Idempotency-Key`)
+- **M3 Rider Locations**: Complete (Redis GEO + 60s offline detection)
+- **M4 Async Dispatch**: Complete (`BLMOVE` queue, 30s offer timeout, stuck-order sweep, atomic capacity & zero double-assignment)
+- **M5 Live Tracking & ETA**: Complete (SSE `/api/orders/:id/track` via Redis Pub/Sub + Haversine ETA)
+- **M6 Payment Webhook**: Complete (HMAC-SHA256 `X-Signature`, amount check, idempotent `payment_events`)
+- **M7 AI Support**: Complete (`POST /api/support/ask` grounded in PostgreSQL + delay classification + Gemini/fallback)
+
+## AI Usage Log
+- Used AI assistance (Antigravity) for scaffolding Express routes, Drizzle schema, Redis dispatch worker, Vitest unit/integration tests, and Railway deployment configuration. All endpoints, concurrency locks, and tests were verified locally and against the live Railway deployment.

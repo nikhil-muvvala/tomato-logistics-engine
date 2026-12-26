@@ -134,6 +134,29 @@ async function sweepExpiredOffersAndOfflineRiders() {
     .update(riders)
     .set({ isOnline: false })
     .where(and(eq(riders.isOnline, true), lt(riders.lastPingAt, cutoff)));
+
+  // Re-queue any unassigned READY orders that have no active PENDING offer
+  const unassignedReady = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.status, 'READY'), isNull(orders.riderId)));
+
+  for (const o of unassignedReady) {
+    const activeOffer = await db
+      .select({ id: dispatchOffers.id })
+      .from(dispatchOffers)
+      .where(
+        and(
+          eq(dispatchOffers.orderId, o.id),
+          eq(dispatchOffers.status, 'PENDING'),
+          gt(dispatchOffers.expiresAt, now)
+        )
+      )
+      .limit(1);
+    if (activeOffer.length === 0) {
+      await redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId: o.id }));
+    }
+  }
 }
 
 async function recoverInFlightJobs() {

@@ -76,12 +76,21 @@ router.post('/ask', authenticate, validate(askSchema), async (req, res, next) =>
       .set({ delayReason: context.delayReason })
       .where(eq(orders.id, orderId));
 
-    let answer = `Order ${context.id} is currently ${context.status}.`;
-    if (context.etaMinutes !== null) {
-      answer += ` Estimated arrival in ${context.etaMinutes} minute(s).`;
-    }
-    if (context.delayReason !== 'ON_TIME') {
-      answer += ` Delay classification: ${context.delayReason}.`;
+    const isLateQuestion = /late|delay|slow|why/i.test(question);
+    let answer;
+    if (isLateQuestion) {
+      answer =
+        context.delayReason === 'ON_TIME'
+          ? `Order ${context.id} is currently ${context.status} and is on time (${context.delayReason}).`
+          : `Order ${context.id} is currently ${context.status}. Delay reason: ${context.delayReason}.`;
+    } else {
+      answer = `Order ${context.id} is currently ${context.status}.`;
+      if (context.etaMinutes !== null) {
+        answer += ` Estimated arrival in ${context.etaMinutes} minute(s).`;
+      }
+      if (context.riderId) {
+        answer += ` Assigned rider: ${context.riderId}.`;
+      }
     }
 
     if (env.geminiApiKey) {

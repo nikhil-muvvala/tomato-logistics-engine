@@ -30,3 +30,11 @@ flowchart LR
 
 3. **Real-Time Tracking (SSE + Redis Pub/Sub)**
    - `GET /api/orders/:id/track` sends an initial snapshot and subscribes to `order:track:<orderId>` on Redis Pub/Sub, streaming status changes, rider coordinates, and updated Haversine ETA.
+
+## Data Model (PostgreSQL + Drizzle ORM)
+- `users`: `id`, `email`, `passwordHash`, `role` (`customer | restaurant | rider | admin`), `name`
+- `restaurants`: `id`, `ownerId → users.id`, `name`, `lat`, `lng`
+- `riders`: `id`, `userId → users.id`, `capacity`, `activeOrdersCount`, `isOnline`, `lastPingAt`, `lat`, `lng`
+- `orders`: `id`, `customerId → users.id`, `restaurantId → restaurants.id`, `riderId → riders.id`, `status`, `total`, `items`, `deliveryLat`, `deliveryLng`, `idempotencyKey`, `paymentStatus`, `delayReason`
+- `dispatch_offers`: `id`, `orderId → orders.id`, `riderId → riders.id`, `status`, `expiresAt`
+- `payment_events`: `id` (webhook event ID), `orderId → orders.id`, `type`, `amount`
