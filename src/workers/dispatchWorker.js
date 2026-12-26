@@ -89,7 +89,26 @@ export async function processDispatchJob(orderId) {
     );
 
   const byId = new Map(availableRiders.map((r) => [r.id, r]));
-  const chosen = freshCandidateIds.map((id) => byId.get(id)).find(Boolean);
+
+  // Count active PENDING offers per candidate rider so one rider doesn't hoard offers
+  const pendingRows = await db
+    .select({ riderId: dispatchOffers.riderId })
+    .from(dispatchOffers)
+    .where(
+      and(
+        inArray(dispatchOffers.riderId, freshCandidateIds),
+        eq(dispatchOffers.status, 'PENDING'),
+        gt(dispatchOffers.expiresAt, new Date())
+      )
+    );
+  const pendingCounts = new Map();
+  for (const row of pendingRows) {
+    pendingCounts.set(row.riderId, (pendingCounts.get(row.riderId) || 0) + 1);
+  }
+
+  const chosen = freshCandidateIds
+    .map((id) => byId.get(id))
+    .find((r) => r && r.activeOrdersCount + (pendingCounts.get(r.id) || 0) < r.capacity);
 
   if (!chosen) {
     return;
