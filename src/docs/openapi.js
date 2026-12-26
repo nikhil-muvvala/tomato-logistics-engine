@@ -37,6 +37,23 @@ export const openApiSpec = {
         parameters: [
           { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
         ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['restaurant_id', 'items', 'delivery_lat', 'delivery_lng'],
+                properties: {
+                  restaurant_id: { type: 'string', format: 'uuid' },
+                  items: { type: 'array', items: { type: 'object' } },
+                  delivery_lat: { type: 'number' },
+                  delivery_lng: { type: 'number' },
+                },
+              },
+            },
+          },
+        },
         responses: { 201: { description: 'Order created' }, 200: { description: 'Idempotent replay' } },
       },
     },

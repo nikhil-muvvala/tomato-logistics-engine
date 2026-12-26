@@ -45,6 +45,20 @@ Backend service for **Tomato Live**, built with **Node.js**, **Express**, **Post
    npm run simulate
    ```
 
+## Test Logins
+Register or login via `/api/auth/register` and `/api/auth/login` (or seed actors via `POST /api/eval/actors` when `ENABLE_EVAL_HOOKS=true`):
+```bash
+# Register a customer
+curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"customer@tomato.test","password":"password123","name":"Test Customer","role":"customer"}'
+
+# Login
+curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"customer@tomato.test","password":"password123"}'
+```
+
 ## Feature Status
 - **M1 Auth & Roles**: Complete (JWT, Zod validation, consistent JSON errors, rate limiting, OpenAPI `/docs`)
 - **M2 Order State Machine & Idempotency**: Complete (`PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, `CANCELLED`, `Idempotency-Key`)
