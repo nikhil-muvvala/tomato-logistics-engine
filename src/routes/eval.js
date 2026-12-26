@@ -53,14 +53,14 @@ router.post('/actors', validate(actorsSchema), async (req, res, next) => {
           userId: user.id,
           capacity: rider_capacity,
           isOnline: true,
-          lastPingAt: new Date(Date.now() + 240_000),
+          lastPingAt: now,
           lat,
           lng,
         })
         .returning();
 
       await redis.geoadd(REDIS_KEYS.riderGeo, lng, lat, rider.id);
-      await redis.set(REDIS_KEYS.riderLastPing(rider.id), now.toISOString(), 'EX', 300);
+      await redis.set(REDIS_KEYS.riderLastPing(rider.id), now.toISOString(), 'EX', 60);
 
       createdRiders.push({
         id: rider.id,

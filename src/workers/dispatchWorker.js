@@ -1,18 +1,36 @@
-import { and, eq, inArray, isNull, lt, notInArray } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { dispatchOffers, orders, restaurants, riders } from '../db/schema.js';
 import { createRedisSubscriber, redis, REDIS_KEYS } from '../redis/index.js';
 
 const OFFER_TTL_MS = 30_000;
 const SEARCH_RADIUS_KM = 15;
+const PROCESSING_QUEUE = `${REDIS_KEYS.dispatchQueue}:processing`;
 
 let running = false;
 let workerRedis = null;
 let sweepTimer = null;
 
-async function processDispatchJob(orderId) {
+export async function processDispatchJob(orderId) {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order || order.status !== 'READY' || order.riderId) {
+    return;
+  }
+
+  // Idempotency: if a valid PENDING offer already exists, do not create another
+  const existingPending = await db
+    .select()
+    .from(dispatchOffers)
+    .where(
+      and(
+        eq(dispatchOffers.orderId, orderId),
+        eq(dispatchOffers.status, 'PENDING'),
+        gt(dispatchOffers.expiresAt, new Date())
+      )
+    )
+    .limit(1);
+
+  if (existingPending.length > 0) {
     return;
   }
 
@@ -24,14 +42,12 @@ async function processDispatchJob(orderId) {
 
   if (!restaurant) return;
 
-  // Exclude riders who already have an offer for this order
   const priorOffers = await db
     .select({ riderId: dispatchOffers.riderId })
     .from(dispatchOffers)
     .where(eq(dispatchOffers.orderId, orderId));
   const excludedIds = new Set(priorOffers.map((o) => o.riderId));
 
-  // Query nearest riders from Redis GEO
   const nearby = await redis.georadius(
     REDIS_KEYS.riderGeo,
     restaurant.lng,
@@ -43,6 +59,27 @@ async function processDispatchJob(orderId) {
 
   const candidateIds = nearby.filter((id) => !excludedIds.has(id));
   if (candidateIds.length === 0) {
+    // No rider available yet: retry after 3 seconds
+    setTimeout(() => {
+      if (running) {
+        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
+      }
+    }, 3000);
+    return;
+  }
+
+  // Filter out stale riders whose 60s Redis ping key has expired
+  const pingChecks = await Promise.all(
+    candidateIds.map((id) => redis.exists(REDIS_KEYS.riderLastPing(id)))
+  );
+  const freshCandidateIds = candidateIds.filter((_, idx) => pingChecks[idx] === 1);
+
+  if (freshCandidateIds.length === 0) {
+    setTimeout(() => {
+      if (running) {
+        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
+      }
+    }, 3000);
     return;
   }
 
@@ -51,16 +88,23 @@ async function processDispatchJob(orderId) {
     .from(riders)
     .where(
       and(
-        inArray(riders.id, candidateIds),
+        inArray(riders.id, freshCandidateIds),
         eq(riders.isOnline, true),
         lt(riders.activeOrdersCount, riders.capacity)
       )
     );
 
-  // Preserve nearest-first order from Redis GEO
   const byId = new Map(availableRiders.map((r) => [r.id, r]));
-  const chosen = candidateIds.map((id) => byId.get(id)).find(Boolean);
-  if (!chosen) return;
+  const chosen = freshCandidateIds.map((id) => byId.get(id)).find(Boolean);
+
+  if (!chosen) {
+    setTimeout(() => {
+      if (running) {
+        redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId })).catch(() => {});
+      }
+    }, 3000);
+    return;
+  }
 
   const expiresAt = new Date(Date.now() + OFFER_TTL_MS);
   await db.insert(dispatchOffers).values({
@@ -74,7 +118,6 @@ async function processDispatchJob(orderId) {
 async function sweepExpiredOffersAndOfflineRiders() {
   const now = new Date();
 
-  // 1. Expire timed-out offers (>30s) and re-queue unassigned READY orders
   const expired = await db
     .update(dispatchOffers)
     .set({ status: 'EXPIRED' })
@@ -86,7 +129,6 @@ async function sweepExpiredOffersAndOfflineRiders() {
     await redis.rpush(REDIS_KEYS.dispatchQueue, JSON.stringify({ orderId }));
   }
 
-  // 2. Mark riders silent for >60s as offline
   const cutoff = new Date(Date.now() - 60_000);
   await db
     .update(riders)
@@ -94,18 +136,35 @@ async function sweepExpiredOffersAndOfflineRiders() {
     .where(and(eq(riders.isOnline, true), lt(riders.lastPingAt, cutoff)));
 }
 
+async function recoverInFlightJobs() {
+  // Re-queue any jobs left in processing list from a previous crash
+  while (true) {
+    const item = await redis.rpoplpush(PROCESSING_QUEUE, REDIS_KEYS.dispatchQueue);
+    if (!item) break;
+  }
+}
+
 export function startDispatchWorker() {
   if (running) return;
   running = true;
   workerRedis = createRedisSubscriber();
 
+  recoverInFlightJobs().catch((err) => console.error('Recovery error:', err.message));
+
   const loop = async () => {
     while (running) {
       try {
-        const item = await workerRedis.blpop(REDIS_KEYS.dispatchQueue, 2);
-        if (item && item[1]) {
-          const { orderId } = JSON.parse(item[1]);
+        const raw = await workerRedis.blmove(
+          REDIS_KEYS.dispatchQueue,
+          PROCESSING_QUEUE,
+          'LEFT',
+          'RIGHT',
+          2
+        );
+        if (raw) {
+          const { orderId } = JSON.parse(raw);
           await processDispatchJob(orderId);
+          await redis.lrem(PROCESSING_QUEUE, 1, raw);
         }
       } catch (err) {
         if (running) {

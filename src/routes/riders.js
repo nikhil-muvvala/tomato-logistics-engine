@@ -4,7 +4,7 @@ import { and, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { dispatchOffers, orders, riders } from '../db/schema.js';
 import { redis, REDIS_KEYS } from '../redis/index.js';
-import { authenticate, requireRole } from '../middleware/auth.js';
+import { authenticate, requireRole, assertRiderAccess } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../utils/errors.js';
 import { estimateEtaMinutes } from '../utils/geo.js';
@@ -24,6 +24,7 @@ router.post(
   async (req, res, next) => {
     try {
       const riderId = req.params.id;
+      assertRiderAccess(riderId, req.user);
       const { lat, lng } = req.body;
       const now = new Date();
 
@@ -73,6 +74,7 @@ router.post(
 router.get('/:id/offers', authenticate, requireRole('rider', 'admin'), async (req, res, next) => {
   try {
     const riderId = req.params.id;
+    assertRiderAccess(riderId, req.user);
     const now = new Date();
 
     const rows = await db
@@ -102,6 +104,7 @@ router.post(
   async (req, res, next) => {
     try {
       const { id: riderId, offerId } = req.params;
+      assertRiderAccess(riderId, req.user);
       const now = new Date();
 
       const result = await db.transaction(async (tx) => {

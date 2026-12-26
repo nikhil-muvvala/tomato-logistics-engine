@@ -5,7 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 import { db } from '../db/index.js';
 import { orders, riders } from '../db/schema.js';
 import { env } from '../config/env.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, assertOrderAccess } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../utils/errors.js';
 import { estimateEtaMinutes } from '../utils/geo.js';
@@ -63,10 +63,13 @@ async function getOrderContext(orderId) {
 router.post('/ask', authenticate, validate(askSchema), async (req, res, next) => {
   try {
     const { order_id: orderId, question } = req.body;
-    const context = await getOrderContext(orderId);
-    if (!context) {
+    const [orderRow] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!orderRow) {
       throw new AppError(404, 'NOT_FOUND', 'Order not found');
     }
+    assertOrderAccess(orderRow, req.user);
+
+    const context = await getOrderContext(orderId);
 
     await db
       .update(orders)

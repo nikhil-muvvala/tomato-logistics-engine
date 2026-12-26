@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { orders, riders } from '../db/schema.js';
 import { createRedisSubscriber, REDIS_KEYS } from '../redis/index.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, assertOrderAccess } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
 import { estimateEtaMinutes } from '../utils/geo.js';
 
@@ -16,6 +16,7 @@ router.get('/:id/track', authenticate, async (req, res, next) => {
     if (!order) {
       throw new AppError(404, 'NOT_FOUND', 'Order not found');
     }
+    assertOrderAccess(order, req.user);
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');

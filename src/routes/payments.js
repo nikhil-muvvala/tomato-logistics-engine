@@ -65,6 +65,20 @@ router.post('/webhook', async (req, res, next) => {
     }
 
     await db.transaction(async (tx) => {
+      const [order] = await tx
+        .select()
+        .from(orders)
+        .where(eq(orders.id, data.order_id))
+        .limit(1);
+
+      if (!order) {
+        throw new AppError(404, 'NOT_FOUND', 'Order not found');
+      }
+
+      if (type === 'payment.succeeded' && Number(data.amount) !== order.total) {
+        throw new AppError(400, 'AMOUNT_MISMATCH', 'Payment amount does not match order total');
+      }
+
       await tx.insert(paymentEvents).values({
         id: eventId,
         orderId: data.order_id,

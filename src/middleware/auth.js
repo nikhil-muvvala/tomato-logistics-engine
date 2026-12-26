@@ -37,3 +37,17 @@ export function requireRole(...roles) {
     next();
   };
 }
+
+export function assertOrderAccess(order, user) {
+  if (user.role === 'admin') return;
+  if (user.role === 'customer' && order.customerId === user.userId) return;
+  if (user.role === 'restaurant' && order.restaurantId === user.actorId) return;
+  if (user.role === 'rider' && order.riderId === user.actorId) return;
+  throw new AppError(403, 'FORBIDDEN', 'You do not have access to this order');
+}
+
+export function assertRiderAccess(riderId, user) {
+  if (user.role === 'admin') return;
+  if (user.role === 'rider' && user.actorId === riderId) return;
+  throw new AppError(403, 'FORBIDDEN', 'You do not have access to this rider');
+}

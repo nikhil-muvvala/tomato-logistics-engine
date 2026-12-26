@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { orders, restaurants, riders } from '../db/schema.js';
 import { redis, REDIS_KEYS } from '../redis/index.js';
-import { authenticate, requireRole } from '../middleware/auth.js';
+import { authenticate, requireRole, assertOrderAccess } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../utils/errors.js';
 import { ORDER_STATUS, validateTransition } from '../services/orderStateMachine.js';
@@ -88,6 +88,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
     if (!order) {
       throw new AppError(404, 'NOT_FOUND', 'Order not found');
     }
+    assertOrderAccess(order, req.user);
     res.json(order);
   } catch (err) {
     next(err);
@@ -104,6 +105,7 @@ router.post('/:id/status', authenticate, validate(updateStatusSchema), async (re
         throw new AppError(404, 'NOT_FOUND', 'Order not found');
       }
 
+      assertOrderAccess(order, req.user);
       validateTransition(order, nextStatus, req.user.role);
 
       const now = new Date();
