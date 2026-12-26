@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ORDER_STATUS, validateTransition } from '../src/services/orderStateMachine.js';
-import { estimateEtaMinutes, haversineKm } from '../src/utils/geo.js';
+import { estimateEtaMinutes, estimateOrderEtaMinutes, haversineKm } from '../src/utils/geo.js';
 
 describe('Order State Machine', () => {
   it('allows PLACED -> ACCEPTED when payment succeeded', () => {
@@ -39,5 +39,26 @@ describe('Geo & ETA', () => {
     const eta = estimateEtaMinutes(12.9716, 77.5946, 12.9352, 77.6245);
     expect(eta).toBeGreaterThanOrEqual(10);
     expect(eta).toBeLessThanOrEqual(20);
+  });
+
+  it('computes multi-leg ETA including prep time and rider->restaurant->customer legs', () => {
+    const restaurant = { lat: 12.9716, lng: 77.5946 };
+    const rider = { lat: 12.9816, lng: 77.5946 };
+    const order = {
+      status: 'ACCEPTED',
+      deliveryLat: 12.9352,
+      deliveryLng: 77.6245,
+      createdAt: new Date(),
+    };
+    const acceptedEta = estimateOrderEtaMinutes(order, rider, restaurant);
+    const pickedUpEta = estimateOrderEtaMinutes(
+      { ...order, status: 'PICKED_UP' },
+      rider,
+      restaurant
+    );
+    expect(acceptedEta).toBeGreaterThan(pickedUpEta);
+    expect(
+      estimateOrderEtaMinutes({ ...order, status: 'DELIVERED' }, rider, restaurant)
+    ).toBe(0);
   });
 });

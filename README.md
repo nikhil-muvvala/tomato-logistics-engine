@@ -46,27 +46,38 @@ Backend service for **Tomato Live**, built with **Node.js**, **Express**, **Post
    ```
 
 ## Test Logins
-Register or login via `/api/auth/register` and `/api/auth/login` (or seed actors via `POST /api/eval/actors` when `ENABLE_EVAL_HOOKS=true`):
+Register or login via `/api/auth/register` and `/api/auth/login` (or seed all roles at once via `POST /api/eval/actors` when `ENABLE_EVAL_HOOKS=true`):
 ```bash
 # Register a customer
 curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email":"customer@tomato.test","password":"password123","name":"Test Customer","role":"customer"}'
 
-# Login
+# Register a restaurant
+curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"restaurant@tomato.test","password":"password123","name":"Test Kitchen","role":"restaurant","lat":12.9716,"lng":77.5946}'
+
+# Register a rider
+curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"rider@tomato.test","password":"password123","name":"Test Rider","role":"rider","capacity":2}'
+
+# Login (works for any registered user, including seeded admin)
 curl -X POST https://tomato-logistics-engine-production.up.railway.app/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"customer@tomato.test","password":"password123"}'
 ```
+> **Note**: Public `admin` self-registration is intentionally disabled for security. Seed an admin account directly in PostgreSQL (`users` table with `role = 'admin'`).
 
 ## Feature Status
-- **M1 Auth & Roles**: Complete (JWT, Zod validation, consistent JSON errors, rate limiting, OpenAPI `/docs`)
-- **M2 Order State Machine & Idempotency**: Complete (`PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, `CANCELLED`, `Idempotency-Key`)
+- **M1 Auth & Roles**: Complete (JWT, Zod validation, consistent JSON errors, ownership checks, rate limiting, OpenAPI `/docs` with request schemas)
+- **M2 Order State Machine & Idempotency**: Complete (`PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED`, `CANCELLED` role rules, parallel-safe `Idempotency-Key`)
 - **M3 Rider Locations**: Complete (Redis GEO + 60s offline detection)
-- **M4 Async Dispatch**: Complete (`BLMOVE` queue, 30s offer timeout, stuck-order sweep, atomic capacity & zero double-assignment)
-- **M5 Live Tracking & ETA**: Complete (SSE `/api/orders/:id/track` via Redis Pub/Sub; Haversine ETA from rider to customer)
-- **M6 Payment Webhook**: Complete (HMAC-SHA256 `X-Signature`, amount check, idempotent `payment_events`)
-- **M7 AI Support**: Partial (`POST /api/support/ask` grounded in PostgreSQL + delay classification + Gemini/deterministic fallback; no LLM tool-calling loop)
+- **M4 Async Dispatch**: Complete (`BLMOVE` queue, pending-offer capacity accounting, 30s offer timeout, 90s re-offer window, stuck-order sweep, atomic capacity & zero double-assignment)
+- **M5 Live Tracking & ETA**: Complete (SSE `/api/orders/:id/track` via Redis Pub/Sub; multi-leg Haversine ETA including prep time and rider → restaurant → customer legs)
+- **M6 Payment Webhook**: Complete (HMAC-SHA256 `X-Signature`, amount check, parallel-safe idempotent `payment_events`)
+- **M7 AI Support**: Complete (`POST /api/support/ask` with Gemini `functionDeclarations` tool calls `get_order_status` and `classify_delay_reason`, grounded PostgreSQL execution, and deterministic question-aware fallback)
 
 ## AI Usage Log
-- Used AI assistance (Antigravity) for scaffolding Express routes, Drizzle schema, Redis dispatch worker, Vitest unit/integration tests, and Railway deployment configuration. Unit/integration tests (`npm test`) and local simulator (`npm run simulate`) were run locally; `/health`, `/docs`, and core API endpoints were smoke-tested against the live Railway deployment.
+- Used AI assistance (Antigravity) for scaffolding Express routes, Drizzle schema, Redis dispatch worker, multi-leg ETA, Gemini tool calls, Vitest unit/integration/concurrency tests, and Railway deployment configuration. Unit/integration/concurrency tests (`npm test`) and local simulator (`npm run simulate`) were run locally; `/health`, `/docs`, and core API endpoints were smoke-tested against the live Railway deployment.

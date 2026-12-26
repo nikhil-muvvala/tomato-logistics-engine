@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { orders, riders } from '../db/schema.js';
+import { orders, restaurants, riders } from '../db/schema.js';
 import { createRedisSubscriber, REDIS_KEYS } from '../redis/index.js';
 import { authenticate, assertOrderAccess } from '../middleware/auth.js';
 import { AppError } from '../utils/errors.js';
-import { estimateEtaMinutes } from '../utils/geo.js';
+import { estimateOrderEtaMinutes } from '../utils/geo.js';
 
 const router = Router();
 
@@ -29,9 +29,13 @@ router.get('/:id/track', authenticate, async (req, res, next) => {
       rider = r || null;
     }
 
-    const initialEta = rider
-      ? estimateEtaMinutes(rider.lat, rider.lng, order.deliveryLat, order.deliveryLng)
-      : null;
+    const [restaurant] = await db
+      .select()
+      .from(restaurants)
+      .where(eq(restaurants.id, order.restaurantId))
+      .limit(1);
+
+    const initialEta = estimateOrderEtaMinutes(order, rider, restaurant || null);
 
     res.write(
       `data: ${JSON.stringify({

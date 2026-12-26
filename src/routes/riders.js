@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { and, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { dispatchOffers, orders, riders } from '../db/schema.js';
+import { dispatchOffers, orders, restaurants, riders } from '../db/schema.js';
 import { redis, REDIS_KEYS } from '../redis/index.js';
 import { authenticate, requireRole, assertRiderAccess } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { AppError } from '../utils/errors.js';
-import { estimateEtaMinutes } from '../utils/geo.js';
+import { estimateOrderEtaMinutes } from '../utils/geo.js';
 
 const router = Router();
 
@@ -49,7 +49,12 @@ router.post(
         );
 
       for (const order of activeOrders) {
-        const etaMinutes = estimateEtaMinutes(lat, lng, order.deliveryLat, order.deliveryLng);
+        const [restaurant] = await db
+          .select()
+          .from(restaurants)
+          .where(eq(restaurants.id, order.restaurantId))
+          .limit(1);
+        const etaMinutes = estimateOrderEtaMinutes(order, { lat, lng }, restaurant || null);
         await redis.publish(
           REDIS_KEYS.orderTrackChannel(order.id),
           JSON.stringify({
@@ -179,11 +184,15 @@ router.post(
         return { order: updatedOrder, rider: updatedRider };
       });
 
-      const etaMinutes = estimateEtaMinutes(
-        result.rider.lat,
-        result.rider.lng,
-        result.order.deliveryLat,
-        result.order.deliveryLng
+      const [restaurant] = await db
+        .select()
+        .from(restaurants)
+        .where(eq(restaurants.id, result.order.restaurantId))
+        .limit(1);
+      const etaMinutes = estimateOrderEtaMinutes(
+        result.order,
+        result.rider,
+        restaurant || null
       );
 
       await redis.publish(
