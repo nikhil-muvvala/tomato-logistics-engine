@@ -136,12 +136,12 @@ router.post('/:id/status', authenticate, validate(updateStatusSchema), async (re
 
       if (
         (nextStatus === ORDER_STATUS.DELIVERED || nextStatus === ORDER_STATUS.CANCELLED) &&
-        order.riderId
+        row.riderId
       ) {
         await tx
           .update(riders)
           .set({ activeOrdersCount: sql`GREATEST(${riders.activeOrdersCount} - 1, 0)` })
-          .where(eq(riders.id, order.riderId));
+          .where(eq(riders.id, row.riderId));
       }
 
       return row;

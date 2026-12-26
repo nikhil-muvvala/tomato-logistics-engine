@@ -2,6 +2,9 @@
 
 Backend service for **Tomato Live**, built with **Node.js**, **Express**, **PostgreSQL (Drizzle ORM)**, and **Redis**.
 
+- **Live API**: https://tomato-logistics-engine-production.up.railway.app
+- **OpenAPI Docs**: https://tomato-logistics-engine-production.up.railway.app/docs
+
 ## Features Implemented
 - **M1 Auth & Roles**: JWT authentication (`customer`, `restaurant`, `rider`, `admin`), Zod request validation, consistent error format, rate limiting, and OpenAPI docs at `/docs`.
 - **M2 Order State Machine & Idempotency**: `PLACED → ACCEPTED → READY → PICKED_UP → DELIVERED` (plus `CANCELLED`), `Idempotency-Key` header enforcement on `POST /api/orders`.
