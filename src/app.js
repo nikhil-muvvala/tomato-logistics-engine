@@ -49,6 +49,15 @@ export function createApp() {
   app.use('/api/support', supportRoutes);
   app.use('/api/eval', evalRoutes);
 
+  app.use((_req, res) => {
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'Route not found',
+      },
+    });
+  });
+
   app.use(errorHandler);
 
   return app;

@@ -96,6 +96,7 @@ describe('Integration Tests', () => {
       });
 
     const order = createRes.body;
+    await db.update(orders).set({ status: 'READY' }).where(eq(orders.id, order.id));
     const webhookBody = {
       id: `evt_${Date.now()}`,
       type: 'payment.succeeded',
@@ -139,6 +140,7 @@ describe('Integration Tests', () => {
         delivery_lng: 77.595,
       });
     const order = createRes.body;
+    await db.update(orders).set({ status: 'READY' }).where(eq(orders.id, order.id));
 
     // Create two pending offers for the same order
     const expiresAt = new Date(Date.now() + 30_000);

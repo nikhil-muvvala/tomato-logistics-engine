@@ -18,6 +18,24 @@ export function errorHandler(err, req, res, _next) {
     });
   }
 
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_JSON',
+        message: 'Malformed JSON in request body',
+      },
+    });
+  }
+
+  if (err.code === '22P02') {
+    return res.status(400).json({
+      error: {
+        code: 'INVALID_ID',
+        message: 'Invalid identifier format',
+      },
+    });
+  }
+
   console.error('Unhandled error:', err);
   return res.status(500).json({
     error: {

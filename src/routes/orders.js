@@ -61,7 +61,7 @@ router.post('/', authenticate, requireRole('customer', 'admin'), validate(create
 
     const total = req.body.items.reduce((sum, item) => sum + item.price * item.qty, 0);
 
-    const [created] = await db
+    const inserted = await db
       .insert(orders)
       .values({
         customerId,
@@ -74,9 +74,19 @@ router.post('/', authenticate, requireRole('customer', 'admin'), validate(create
         status: ORDER_STATUS.PLACED,
         paymentStatus: 'PENDING',
       })
+      .onConflictDoNothing({ target: [orders.customerId, orders.idempotencyKey] })
       .returning();
 
-    res.status(201).json(created);
+    if (inserted.length === 0) {
+      const [replay] = await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.customerId, customerId), eq(orders.idempotencyKey, idempotencyKey)))
+        .limit(1);
+      return res.status(200).json(replay);
+    }
+
+    res.status(201).json(inserted[0]);
   } catch (err) {
     next(err);
   }

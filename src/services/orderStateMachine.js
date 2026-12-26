@@ -44,6 +44,13 @@ export function validateTransition(order, nextStatus, actorRole) {
   }
 
   if (
+    nextStatus === ORDER_STATUS.CANCELLED &&
+    !['customer', 'restaurant', 'admin'].includes(actorRole)
+  ) {
+    throw new AppError(403, 'FORBIDDEN', 'Riders cannot cancel orders');
+  }
+
+  if (
     (nextStatus === ORDER_STATUS.PICKED_UP || nextStatus === ORDER_STATUS.DELIVERED) &&
     !['rider', 'admin'].includes(actorRole)
   ) {

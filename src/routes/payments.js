@@ -64,7 +64,7 @@ router.post('/webhook', async (req, res, next) => {
       return res.status(200).json({ received: true, idempotent: true });
     }
 
-    await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const [order] = await tx
         .select()
         .from(orders)
@@ -79,12 +79,20 @@ router.post('/webhook', async (req, res, next) => {
         throw new AppError(400, 'AMOUNT_MISMATCH', 'Payment amount does not match order total');
       }
 
-      await tx.insert(paymentEvents).values({
-        id: eventId,
-        orderId: data.order_id,
-        type,
-        amount: Number(data.amount ?? 0),
-      });
+      const inserted = await tx
+        .insert(paymentEvents)
+        .values({
+          id: eventId,
+          orderId: data.order_id,
+          type,
+          amount: Number(data.amount ?? 0),
+        })
+        .onConflictDoNothing({ target: paymentEvents.id })
+        .returning();
+
+      if (inserted.length === 0) {
+        return { idempotent: true };
+      }
 
       if (type === 'payment.succeeded') {
         await tx
@@ -92,9 +100,10 @@ router.post('/webhook', async (req, res, next) => {
           .set({ paymentStatus: 'SUCCEEDED', updatedAt: new Date() })
           .where(eq(orders.id, data.order_id));
       }
+      return { idempotent: false };
     });
 
-    res.status(200).json({ received: true });
+    res.status(200).json({ received: true, ...(result?.idempotent ? { idempotent: true } : {}) });
   } catch (err) {
     next(err);
   }

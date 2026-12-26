@@ -139,15 +139,25 @@ router.post(
           throw new AppError(409, 'CAPACITY_EXCEEDED', 'Rider has reached maximum capacity');
         }
 
-        // Atomically assign order only if riderId is still NULL
+        // Atomically assign order only if riderId is still NULL and order is READY
         const [updatedOrder] = await tx
           .update(orders)
           .set({ riderId, updatedAt: now })
-          .where(and(eq(orders.id, offer.orderId), isNull(orders.riderId)))
+          .where(
+            and(
+              eq(orders.id, offer.orderId),
+              isNull(orders.riderId),
+              eq(orders.status, 'READY')
+            )
+          )
           .returning();
 
         if (!updatedOrder) {
-          throw new AppError(409, 'ORDER_ALREADY_ASSIGNED', 'Order already assigned to another rider');
+          throw new AppError(
+            409,
+            'ORDER_ALREADY_ASSIGNED',
+            'Order is already assigned or no longer READY'
+          );
         }
 
         await tx
